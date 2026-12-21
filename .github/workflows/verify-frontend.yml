@@ -1,0 +1,39 @@
+name: Verify frontend dependencies
+on:
+  push:
+    branches: [maintenance/dec-2026-build-dependencies]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund --legacy-peer-deps
+      - name: Check every installed copy
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+          const allowed = {'cross-spawn': ['6.0.8', '7.1.1'], 'websocket-driver': ['0.8.0']};
+          for (const [name, versions] of Object.entries(allowed)) {
+            const paths = fs.globSync('node_modules/**/' + name + '/package.json');
+            assert(paths.length, name);
+            for (const path of paths) {
+              const {version} = JSON.parse(fs.readFileSync(path, 'utf8'));
+              console.log(path, version);
+              assert(versions.includes(version), name + ' ' + version);
+            }
+          }
+          NODE
+      - name: Compile assets in the ephemeral runner
+        run: npm run production
+        env:
+          NODE_OPTIONS: --openssl-legacy-provider
+          npm_config_ignore_scripts: 'true'
